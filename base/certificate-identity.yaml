@@ -1,0 +1,22 @@
+# identity 客户端证书：由集群 CA（infini-staging-ca）签发，ECDSA P-256，
+# 用途 digitalSignature + clientAuth。enclave 内用它与 Roles Anywhere 换业务凭证。
+# 私钥不在此处生成 KMS 密文：crypto-bootstrap-identity Secret 需在受控制备环境生成。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crypto-enclave-identity
+  namespace: crypto-enclave
+spec:
+  commonName: crypto-enclave
+  secretName: crypto-enclave-identity
+  duration: 8760h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: infini-staging-ca
+    kind: ClusterIssuer
+  usages:
+    - digital signature
+    - client auth
