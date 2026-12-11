@@ -51,16 +51,18 @@ spec:
             - secretRef:
                 name: nacos-client-auth
           resources:
-            # aws.ec2.nitro.enclaves 由 Nitro Enclaves device plugin 提供，
+            # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供，
             # 取代 privileged + hostPath /dev/nitro_enclaves。
+            # enclave 内存由节点侧 allocator 预留（deploy/allocator-ssm.sh），
+            # 这里不声明 hugepages：768MiB 无法用 1Gi 大页粒度表达。
             requests:
               cpu: 50m
               memory: 64Mi
-              aws.ec2.nitro.enclaves: "1"
+              aws.ec2.nitro/nitro_enclaves: "1"
             limits:
               cpu: 300m
               memory: 256Mi
-              aws.ec2.nitro.enclaves: "1"
+              aws.ec2.nitro/nitro_enclaves: "1"
           volumeMounts:
             # identity.pem + identity.key.kms，仅经 vsock 交付给 enclave
             - name: identity
