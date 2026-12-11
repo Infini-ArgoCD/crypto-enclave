@@ -44,12 +44,9 @@ spec:
                 fieldRef:
                   fieldPath: status.podIP
           envFrom:
-            # NACOS_SERVER_ADDR / NACOS_NAMESPACE_ID / NACOS_GROUP
-            - configMapRef:
-                name: nacos-client
-            # NACOS_USERNAME / NACOS_PASSWORD
+            # launcher 读取 APP_NACOS_SERVER / APP_ENV / APP_NACOS_USER / APP_NACOS_PWD
             - secretRef:
-                name: nacos-client-auth
+                name: crypto-nacos
           resources:
             # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供，
             # 取代 privileged + hostPath /dev/nitro_enclaves。
