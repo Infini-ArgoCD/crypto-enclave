@@ -1,0 +1,49 @@
+pipeline {
+    agent { node { label 'go' } }
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '10'))
+    }
+    parameters {
+        string(name: 'TAG', defaultValue: 'main', description: 'Source branch or tag to build from')
+        string(name: 'IMAGE_TAG', defaultValue: 'staging-v0.1.0-1', description: 'Image tag pushed to ECR')
+    }
+    environment {
+        ECR_REGISTRY = '400534945462.dkr.ecr.ap-east-1.amazonaws.com'
+        IMAGE_REPOSITORY = 'crypto-enclave-tools'
+    }
+    stages {
+        stage('Validate parameters') {
+            steps {
+                script {
+                    if (!(params.IMAGE_TAG ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/)) {
+                        error('IMAGE_TAG is required and must contain only letters, digits, underscore, dot or hyphen')
+                    }
+                }
+            }
+        }
+        stage('Clone repository') {
+            steps {
+                deleteDir()
+                checkout(scm: [$class: 'GitSCM', branches: [[name: params.TAG]],
+                    userRemoteConfigs: [[url: 'https://github.com/Infini-ArgoCD/crypto-enclave.git']]], poll: false)
+            }
+        }
+        stage('Build and push image') {
+            steps {
+                container('go') {
+                    sh '''#!/bin/sh
+set -eu
+aws ecr describe-repositories --region ap-east-1 --repository-names "$IMAGE_REPOSITORY" >/dev/null 2>&1 || \
+  aws ecr create-repository --region ap-east-1 --repository-name "$IMAGE_REPOSITORY" --image-scanning-configuration scanOnPush=true
+aws ecr get-login-password --region ap-east-1 | podman login --username AWS --password-stdin "$ECR_REGISTRY"
+podman build --platform linux/amd64 -f tools/Dockerfile -t "$ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG" .
+podman push "$ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG"
+echo "pushed $ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG"
+'''
+                }
+            }
+        }
+    }
+}
