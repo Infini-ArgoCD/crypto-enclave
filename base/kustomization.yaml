@@ -11,3 +11,4 @@ resources:
   - daemonset-nitro-device-plugin.yaml
   - daemonset-vsock-proxy.yaml
   - daemonset-launcher.yaml
+  - certificate-identity.yaml
