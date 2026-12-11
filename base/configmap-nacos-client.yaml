@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nacos-client
+  namespace: crypto-enclave
+data:
+  NACOS_SERVER_ADDR: nacos.devops.svc.cluster.local:8848
+  NACOS_NAMESPACE_ID: staging
+  NACOS_GROUP: DEFAULT_GROUP

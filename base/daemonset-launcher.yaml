@@ -28,68 +28,52 @@ spec:
           effect: NoSchedule
       containers:
         - name: launcher
-          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools:staging-v0.1.0-1
+          # 由 infini-enclave-launcher 流水线构建：镜像内同时含 launcher 二进制与
+          # 可复现构建的 /app/crypto.eif（PCR0 已固定在 KMS attested 策略里），
+          # 因此不需要 hostPath 分发 EIF。
+          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave:staging-v0.1.0-1
           imagePullPolicy: IfNotPresent
-          securityContext:
-            privileged: true
           env:
-            - name: EIF_PATH
-              value: /opt/infini/crypto/crypto.eif
-            - name: ENCLAVE_CID
-              value: "16"
-            - name: ENCLAVE_CPU_COUNT
-              value: "2"
-            - name: ENCLAVE_MEMORY_MIB
-              value: "512"
-            - name: DEBUG_MODE
-              value: "false"
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -u
-              echo "launcher start: eif=$EIF_PATH cid=$ENCLAVE_CID cpu=$ENCLAVE_CPU_COUNT mem=$ENCLAVE_MEMORY_MIB"
-              while [ ! -f "$EIF_PATH" ]; do
-                echo "waiting for EIF at $EIF_PATH (not built yet)"
-                sleep 30
-              done
-              DEBUG_FLAG=""
-              [ "$DEBUG_MODE" = "true" ] && DEBUG_FLAG="--debug-mode"
-              while true; do
-                nitro-cli terminate-enclave --all >/dev/null 2>&1 || true
-                nitro-cli run-enclave --eif-path "$EIF_PATH" \
-                  --enclave-cid "$ENCLAVE_CID" \
-                  --cpu-count "$ENCLAVE_CPU_COUNT" \
-                  --memory "$ENCLAVE_MEMORY_MIB" $DEBUG_FLAG || { echo "run-enclave failed, retry in 15s"; sleep 15; continue; }
-                while nitro-cli describe-enclaves 2>/dev/null | grep -q '"State": "RUNNING"'; do
-                  sleep 15
-                done
-                echo "enclave not running, restarting"
-                sleep 5
-              done
+            # launcher 用 POD_UID 命名 enclave（crypto-<uid>），用 POD_IP 作为 Nacos 注册地址
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          envFrom:
+            # NACOS_SERVER_ADDR / NACOS_NAMESPACE_ID / NACOS_GROUP
+            - configMapRef:
+                name: nacos-client
+            # NACOS_USERNAME / NACOS_PASSWORD
+            - secretRef:
+                name: nacos-client-auth
+          resources:
+            # aws.ec2.nitro.enclaves 由 Nitro Enclaves device plugin 提供，
+            # 取代 privileged + hostPath /dev/nitro_enclaves。
+            requests:
+              cpu: 50m
+              memory: 64Mi
+              aws.ec2.nitro.enclaves: "1"
+            limits:
+              cpu: 300m
+              memory: 256Mi
+              aws.ec2.nitro.enclaves: "1"
+          volumeMounts:
+            # identity.pem + identity.key.kms，仅经 vsock 交付给 enclave
+            - name: identity
+              mountPath: /etc/infini/crypto
+              readOnly: true
           livenessProbe:
             exec:
-              command: ["/bin/sh", "-c", "test -f \"$EIF_PATH\" || exit 0; nitro-cli describe-enclaves | grep -q '\"State\": \"RUNNING\"'"]
-            initialDelaySeconds: 30
+              command: ["/bin/sh", "-c", "nitro-cli describe-enclaves | grep -q '\"State\": \"RUNNING\"'"]
+            initialDelaySeconds: 60
             periodSeconds: 30
             failureThreshold: 3
-          resources:
-            requests:
-              cpu: 10m
-              memory: 32Mi
-            limits:
-              cpu: 200m
-              memory: 256Mi
-          volumeMounts:
-            - name: eif
-              mountPath: /opt/infini/crypto
-            - name: nitro-dev
-              mountPath: /dev/nitro_enclaves
       volumes:
-        - name: eif
-          hostPath:
-            path: /opt/infini/crypto
-            type: DirectoryOrCreate
-        - name: nitro-dev
-          hostPath:
-            path: /dev/nitro_enclaves
-            type: CharDevice
+        - name: identity
+          secret:
+            secretName: crypto-bootstrap-identity
+            defaultMode: 0400
