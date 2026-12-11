@@ -8,6 +8,6 @@ resources:
 
 images:
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
-    newTag: staging-v0.1.0-1
+    newTag: v0.1.0-1
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools
-    newTag: staging-v0.1.0-1
+    newTag: v0.1.0-1
