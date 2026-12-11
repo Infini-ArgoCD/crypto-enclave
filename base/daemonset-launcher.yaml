@@ -48,17 +48,21 @@ spec:
             - secretRef:
                 name: crypto-nacos
           resources:
-            # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供，
-            # 取代 privileged + hostPath /dev/nitro_enclaves。
-            # enclave 内存由节点侧 allocator 预留（deploy/allocator-ssm.sh），
-            # 这里不声明 hugepages：768MiB 无法用 1Gi 大页粒度表达。
+            # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供。
+            # hugepages-2Mi 必须显式声明：否则容器 cgroup 的 hugetlb 配额为 0，
+            # nitro-cli 会报 E27（即使节点上已有 hugepage 池）。
+            # 该值需与节点侧 allocator 的 memory_mib 匹配（当前 1024 MiB）。
+            # 前置条件：kubelet 必须在 allocator 配置 hugepage 之后启动，
+            # 否则节点上报 hugepages-2Mi 为 0，Pod 会一直 Pending。
             requests:
               cpu: 50m
-              memory: 64Mi
+              memory: 128Mi
+              hugepages-2Mi: 1Gi
               aws.ec2.nitro/nitro_enclaves: "1"
             limits:
               cpu: 300m
-              memory: 256Mi
+              memory: 2Gi
+              hugepages-2Mi: 1Gi
               aws.ec2.nitro/nitro_enclaves: "1"
           volumeMounts:
             # identity.pem + identity.key.kms，仅经 vsock 交付给 enclave
