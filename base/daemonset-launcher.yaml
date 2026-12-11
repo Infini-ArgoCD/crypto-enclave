@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: enclave-launcher
+  namespace: crypto-enclave
+  labels:
+    app.kubernetes.io/name: enclave-launcher
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: enclave-launcher
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: enclave-launcher
+    spec:
+      serviceAccountName: crypto-enclave-launcher
+      nodeSelector:
+        role: crypto-enclave
+      tolerations:
+        - key: infini.io/crypto
+          operator: Equal
+          value: enclave
+          effect: NoSchedule
+      containers:
+        - name: launcher
+          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools:staging-v0.1.0-1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          env:
+            - name: EIF_PATH
+              value: /opt/infini/crypto/crypto.eif
+            - name: ENCLAVE_CID
+              value: "16"
+            - name: ENCLAVE_CPU_COUNT
+              value: "2"
+            - name: ENCLAVE_MEMORY_MIB
+              value: "512"
+            - name: DEBUG_MODE
+              value: "false"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -u
+              echo "launcher start: eif=$EIF_PATH cid=$ENCLAVE_CID cpu=$ENCLAVE_CPU_COUNT mem=$ENCLAVE_MEMORY_MIB"
+              while [ ! -f "$EIF_PATH" ]; do
+                echo "waiting for EIF at $EIF_PATH (not built yet)"
+                sleep 30
+              done
+              DEBUG_FLAG=""
+              [ "$DEBUG_MODE" = "true" ] && DEBUG_FLAG="--debug-mode"
+              while true; do
+                nitro-cli terminate-enclave --all >/dev/null 2>&1 || true
+                nitro-cli run-enclave --eif-path "$EIF_PATH" \
+                  --enclave-cid "$ENCLAVE_CID" \
+                  --cpu-count "$ENCLAVE_CPU_COUNT" \
+                  --memory "$ENCLAVE_MEMORY_MIB" $DEBUG_FLAG || { echo "run-enclave failed, retry in 15s"; sleep 15; continue; }
+                while nitro-cli describe-enclaves 2>/dev/null | grep -q '"State": "RUNNING"'; do
+                  sleep 15
+                done
+                echo "enclave not running, restarting"
+                sleep 5
+              done
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "test -f \"$EIF_PATH\" || exit 0; nitro-cli describe-enclaves | grep -q '\"State\": \"RUNNING\"'"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: eif
+              mountPath: /opt/infini/crypto
+            - name: nitro-dev
+              mountPath: /dev/nitro_enclaves
+      volumes:
+        - name: eif
+          hostPath:
+            path: /opt/infini/crypto
+            type: DirectoryOrCreate
+        - name: nitro-dev
+          hostPath:
+            path: /dev/nitro_enclaves
+            type: CharDevice

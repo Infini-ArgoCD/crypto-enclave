@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vsock-proxy
+  namespace: crypto-enclave
+  labels:
+    app.kubernetes.io/name: vsock-proxy
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vsock-proxy
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vsock-proxy
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      serviceAccountName: crypto-enclave-launcher
+      nodeSelector:
+        role: crypto-enclave
+      tolerations:
+        - key: infini.io/crypto
+          operator: Equal
+          value: enclave
+          effect: NoSchedule
+      containers:
+        - name: proxy
+          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools:staging-v0.1.0-1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+            seccompProfile:
+              type: Unconfined
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              vsock-proxy --port 8000 --config /etc/vsock/8000.yaml &
+              vsock-proxy --port 8001 --config /etc/vsock/8001.yaml &
+              vsock-proxy --port 8002 --config /etc/vsock/8002.yaml &
+              wait
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pgrep -f 'vsock-proxy --port 800[012]' | wc -l | grep -q 3"]
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pgrep -f 'vsock-proxy --port 800[012]' | wc -l | grep -q 3"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: allowlist
+              mountPath: /etc/vsock
+              readOnly: true
+      volumes:
+        - name: allowlist
+          configMap:
+            name: vsock-proxy-allowlist

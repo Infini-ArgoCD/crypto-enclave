@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: crypto-enclave
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - configmap-vsock-proxy.yaml
+  - daemonset-vsock-proxy.yaml
+  - daemonset-launcher.yaml
