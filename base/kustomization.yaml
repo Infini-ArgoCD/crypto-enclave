@@ -8,5 +8,6 @@ resources:
   - serviceaccount.yaml
   - configmap-nacos-client.yaml
   - configmap-vsock-proxy.yaml
+  - daemonset-nitro-device-plugin.yaml
   - daemonset-vsock-proxy.yaml
   - daemonset-launcher.yaml

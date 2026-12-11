@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: aws-nitro-enclaves-k8s-daemonset
+  labels:
+    name: aws-nitro-enclaves-k8s-dp
+    role: agent
+spec:
+  selector:
+    matchLabels:
+      name: aws-nitro-enclaves-k8s-dp
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        name: aws-nitro-enclaves-k8s-dp
+      annotations:
+        node.kubernetes.io/bootstrap-checkpoint: "true"
+    spec:
+      # 只有打过该标签的 enclave-enabled 节点才会起插件
+      nodeSelector:
+        aws-nitro-enclaves-k8s-dp: enabled
+      priorityClassName: system-node-critical
+      hostname: aws-nitro-enclaves-k8s-dp
+      containers:
+        - name: aws-nitro-enclaves-k8s-dp
+          env:
+            # 每节点最多 4 个 enclave 槽位（AWS 上限）
+            - name: MAX_ENCLAVES_PER_NODE
+              value: "4"
+            # 不广告 offline CPU；enclave 内存由节点侧 allocator 预留
+            - name: ENCLAVE_CPU_ADVERTISEMENT
+              value: "false"
+          image: public.ecr.aws/aws-nitro-enclaves/aws-nitro-enclaves-k8s-device-plugin:0.4.2
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              cpu: 100m
+              memory: 15Mi
+            requests:
+              cpu: 10m
+              memory: 15Mi
+          volumeMounts:
+            # device plugin 与 kubelet 通信的固定路径，无法省略
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev-dir
+              mountPath: /dev
+            - name: sys-dir
+              mountPath: /sys
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev-dir
+          hostPath:
+            path: /dev
+        - name: sys-dir
+          hostPath:
+            path: /sys
+      terminationGracePeriodSeconds: 30
