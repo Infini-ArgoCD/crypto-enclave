@@ -8,6 +8,6 @@ resources:
 
 images:
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
-    newTag: test-v0.1.0-3
+    newTag: test-v0.1.0-4
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools
     newTag: v0.1.0-1
