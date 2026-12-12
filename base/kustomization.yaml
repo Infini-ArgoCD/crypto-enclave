@@ -12,3 +12,4 @@ resources:
   - daemonset-vsock-proxy.yaml
   - daemonset-launcher.yaml
   - certificate-identity.yaml
+  - service-crypto.yaml

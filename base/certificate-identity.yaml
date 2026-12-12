@@ -1,5 +1,7 @@
-# identity 客户端证书：由集群 CA（infini-staging-ca）签发，ECDSA P-256，
-# 用途 digitalSignature + clientAuth。enclave 内用它与 Roles Anywhere 换业务凭证。
+# identity 证书：由集群 CA（infini-staging-ca）签发，ECDSA P-256。
+# enclave 内 crypto 服务用它做 mTLS server 端，因此必须同时声明：
+#   - client auth：与 Roles Anywhere 换业务凭证（旧用途，保留）
+#   - server auth：作为 mTLS server 被 BFF 校验（缺失会报 InvalidServerCertificateUsage）
 # 私钥不在此处生成 KMS 密文：crypto-bootstrap-identity Secret 需在受控制备环境生成。
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -20,3 +22,10 @@ spec:
   usages:
     - digital signature
     - client auth
+    - server auth
+  dnsNames:
+    # BFF（infini-kit）拼接 "{name}.svc.cluster.local" 连接，必须命中以下任一 SAN。
+    # 同时给出短名 / 缺省 namespace / 全限定三种写法，覆盖搜索域与 FQDN 解析。
+    - infini-crypto
+    - infini-crypto.svc.cluster.local
+    - infini-crypto.crypto-enclave.svc.cluster.local
