@@ -4,6 +4,12 @@ Nitro Enclaves 加密服务的节点侧组件（infini-staging 试点）。
 
 ## 架构总览
 
+![整体架构](docs/architecture-overview.svg)
+
+![证书关系](docs/certificate-relations.svg)
+
+详细说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+
 ### 构建链路
 
 ```
@@ -39,8 +45,8 @@ enclave-launcher
   ├─ 连 Nacos 读 crypto-config（cpus / memory-mib / enclave 参数）
   ├─ nitro-cli run-enclave --eif-path /app/crypto.eif
   ├─ 经 vsock 50051 投递 bootstrap：加密配置 + identity.pem + identity.key.kms + 临时凭证
-  ├─ socat TCP 8443 ↔ vsock CID:50051
-  └─ 注册 Nacos 实例 infini-crypto = grpcs://<podIP>:8443
+  ├─ 代理 Pod TCP 8080 ↔ vsock CID:50051
+  └─ 注册 Nacos 实例 infini-crypto = grpcs://<podIP>:8080
 
 Enclave 内（crypto 服务）
   ├─ 带 attestation 调 kms:Decrypt 解 identity 私钥（vsock-proxy 8000）
@@ -58,7 +64,7 @@ Enclave 内（crypto 服务）
 | 层 | 内容 | 管理方式 |
 |---|---|---|
 | 节点内核 | `nitro_enclaves` 模块、`/dev/nitro_enclaves` | EKS AMI 自带 |
-| 节点资源 | allocator 预留 2 vCPU / 768 MiB | [deploy/allocator-ssm.sh](deploy/allocator-ssm.sh) 经 SSM 一次性执行 |
+| 节点资源 | allocator 预留 2 vCPU / 1024 MiB | [deploy/allocator-ssm.sh](deploy/allocator-ssm.sh) 经 SSM 一次性执行 |
 | enclave 设备调度 | `aws.ec2.nitro/nitro_enclaves` 扩展资源 | `base/daemonset-nitro-device-plugin.yaml`（GitOps，AWS 官方公开镜像） |
 | 节点出口 | vsock-proxy 8000/8001/8002 | `base/daemonset-vsock-proxy.yaml`（GitOps） |
 | Enclave 生命周期 | `nitro-cli run-enclave` 监督、vsock bootstrap、Nacos 注册 | `base/daemonset-launcher.yaml`（GitOps，镜像 `crypto-enclave`） |
