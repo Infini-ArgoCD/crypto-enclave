@@ -3,6 +3,7 @@ kind: Namespace
 metadata:
   name: crypto-enclave
   labels:
+    kubesphere.io/workspace: test
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/audit: privileged
     pod-security.kubernetes.io/warn: privileged
