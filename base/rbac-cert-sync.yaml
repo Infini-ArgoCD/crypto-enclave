@@ -1,0 +1,45 @@
+# cert-sync 的最小权限：读 cert-manager 产物、写 bootstrap Secret、重启 launcher。
+# AWS 侧权限通过 IRSA 角色 crypto-enclave-cert-sync 提供（需在 KMS key policy 中放行 Encrypt）。
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cert-sync
+  namespace: crypto-enclave
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::400534945462:role/crypto-enclave-cert-sync
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cert-sync
+  namespace: crypto-enclave
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["crypto-enclave-identity", "crypto-bootstrap-identity"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["crypto-bootstrap-identity"]
+    verbs: ["update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    resourceNames: ["enclave-launcher"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cert-sync
+  namespace: crypto-enclave
+subjects:
+  - kind: ServiceAccount
+    name: cert-sync
+    namespace: crypto-enclave
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-sync
