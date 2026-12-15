@@ -1,0 +1,20 @@
+# cert-sync 专用镜像：kubectl + awscli + openssl + python3
+# 构建：
+#   docker build -f tools/Dockerfile.cert-sync -t crypto-enclave-cert-sync:v1 .
+#   aws ecr get-login-password --region ap-east-1 | docker login --username AWS --password-stdin 400534945462.dkr.ecr.ap-east-1.amazonaws.com
+#   docker tag crypto-enclave-cert-sync:v1 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-cert-sync:v1
+#   docker push 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-cert-sync:v1
+FROM alpine:3.20
+
+ARG KUBECTL_VERSION=v1.30.4
+
+RUN echo "https://dl-cdn.alpinelinux.org/alpine/v3.20/community" >> /etc/apk/repositories \
+ && apk add --no-cache bash openssl python3 aws-cli gcompat curl ca-certificates \
+ && curl -fsSL -o /usr/local/bin/kubectl \
+      "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl" \
+ && chmod +x /usr/local/bin/kubectl
+
+COPY deploy/sync-certificates.sh /usr/local/bin/sync-certificates.sh
+RUN chmod +x /usr/local/bin/sync-certificates.sh
+
+ENTRYPOINT ["/usr/local/bin/sync-certificates.sh"]

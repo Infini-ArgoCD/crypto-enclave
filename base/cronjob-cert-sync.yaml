@@ -1,0 +1,76 @@
+# 自动证书同步：每小时检查一次 cert-manager 产出的证书指纹，
+# 与 Secrets Manager / bootstrap Secret 中现有证书比对，不一致才更新并滚动重启 launcher。
+# 无变化时脚本直接退出，不会触发重启。
+#
+# 手动触发：
+#   kubectl create job --from=cronjob/crypto-cert-sync cert-sync-manual-$(date +%s) -n crypto-enclave
+# 只检查不写入：
+#   kubectl create job --from=cronjob/crypto-cert-sync cert-sync-dryrun-$(date +%s) -n crypto-enclave --dry-run=client -o yaml \
+#     | sed 's/--all/--all","--dry-run/' | kubectl apply -f -
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: crypto-cert-sync
+  namespace: crypto-enclave
+spec:
+  schedule: "17 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: crypto-cert-sync
+        spec:
+          serviceAccountName: cert-sync
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: sync
+              image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-cert-sync:v1
+              imagePullPolicy: IfNotPresent
+              args: ["--all"]
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: NAMESPACE
+                  value: crypto-enclave
+                - name: REGION
+                  value: ap-east-1
+                - name: AWS_SECRET_ID
+                  value: infini/test/crypto
+                - name: SRC_SECRET
+                  value: crypto-enclave-identity
+                - name: BOOTSTRAP_SECRET
+                  value: crypto-bootstrap-identity
+                - name: IDENTITY_KMS_KEY
+                  value: arn:aws:kms:ap-east-1:400534945462:key/eb9ebdd6-4479-44ca-9d96-aa2fa8c5a832
+                - name: LAUNCHER_DS
+                  value: enclave-launcher
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
