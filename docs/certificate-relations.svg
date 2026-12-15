@@ -59,8 +59,8 @@ g.c-brand>rect{fill:var(--brand-soft);stroke:var(--brand)}
 <g class="c-brand">
   <rect x="490" y="200" width="190" height="100" rx="12"/>
   <text class="th" x="585" y="229" text-anchor="middle">crypto enclave</text>
-  <text class="ts" x="585" y="253" text-anchor="middle">crypto-enclave-identity</text>
-  <text class="ts" x="585" y="277" text-anchor="middle">1 年 · 人工同步</text>
+  <text class="ts" x="585" y="253" text-anchor="middle">mTLS · 7 天自动续签</text>
+  <text class="ts" x="585" y="277" text-anchor="middle">身份 · 1 年独立轮换</text>
 </g>
 
 <path class="arrB" d="M232 250 L261 250" marker-end="url(#arwB)"/>

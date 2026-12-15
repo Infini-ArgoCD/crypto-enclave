@@ -20,7 +20,8 @@ spec:
     spec:
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
-      serviceAccountName: crypto-enclave-launcher
+      # 纯 TCP 转发不需要 Launcher 的证书申请权限或集群凭证。
+      automountServiceAccountToken: false
       nodeSelector:
         role: crypto-enclave
       tolerations:

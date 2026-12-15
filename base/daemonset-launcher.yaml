@@ -34,7 +34,11 @@ spec:
           image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave:staging-v0.1.0-1
           imagePullPolicy: IfNotPresent
           env:
-            # launcher 用 POD_UID 命名 enclave（crypto-<uid>），用 POD_IP 作为 Nacos 注册地址
+            # POD_NAME 和 POD_UID 关联证书申请与当前 Pod，POD_IP 用于 Nacos 注册。
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
             - name: POD_UID
               valueFrom:
                 fieldRef:
@@ -43,6 +47,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
+            # cert-manager 签发服务证书使用的 ClusterIssuer。
+            - name: CERT_ISSUER
+              value: infini-staging-ca
+          # KUBERNETES_SERVICE_HOST 和 KUBERNETES_SERVICE_PORT 由 kubelet 注入。
           envFrom:
             # launcher 读取 APP_NACOS_SERVER / APP_ENV / APP_NACOS_USER / APP_NACOS_PWD
             - secretRef:

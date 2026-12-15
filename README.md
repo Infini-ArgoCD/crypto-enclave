@@ -45,6 +45,7 @@ enclave-launcher
   ├─ 连 Nacos 读 crypto-config（cpus / memory-mib / enclave 参数）
   ├─ nitro-cli run-enclave --eif-path /app/crypto.eif
   ├─ 经 vsock 50051 投递 bootstrap：加密配置 + identity.pem + identity.key.kms + 临时凭证
+  ├─ 用独立 vsock 通道接收 CSR，通过 cert-manager 申请并返回服务证书
   ├─ 代理 Pod TCP 8080 ↔ vsock CID:50051
   └─ 注册 Nacos 实例 infini-crypto = grpcs://<podIP>:8080
 
@@ -53,11 +54,11 @@ Enclave 内（crypto 服务）
   │    KMS 策略校验 ImageSha384 / PCR0 / PCR3，不匹配直接 AccessDenied
   ├─ 用 identity 证书 + Roles Anywhere 换业务角色凭证（8002）
   ├─ 从 Secrets Manager 读业务密钥（8001）
+  ├─ 在内存生成服务私钥，申请并校验服务证书，后台续期
   └─ 对外提供 mTLS gRPC：Encrypt / Decrypt / Sign / Generate
 ```
 
-信任链的核心是 **PCR0 固定**：只有跑着这份 EIF 的 enclave 才能解开 identity 私钥，
-只有拿到 identity 的 enclave 才能换取业务凭证。
+KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动审批使用 Kubernetes 身份，不校验 Nitro 证明。签发权限及升级顺序见[证书管理](docs/CERT-SYNC.md)。
 
 ## 分工
 
@@ -83,19 +84,25 @@ EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路�
 
 ## 运行时依赖
 
-launcher 启动前以下对象必须存在，否则 Pod 无法就绪：
+[Launcher DaemonSet](base/daemonset-launcher.yaml) 中的环境变量由以下来源提供。
 
-| 对象 | 类型 | 键/内容 |
+| 环境变量 | 来源 | 用途 |
 |---|---|---|
-| `nacos-client` | ConfigMap（GitOps） | `NACOS_SERVER_ADDR`、`NACOS_NAMESPACE_ID`、`NACOS_GROUP` |
-| `nacos-client-auth` | Secret（手工） | `NACOS_USERNAME`、`NACOS_PASSWORD` |
-| `crypto-bootstrap-identity` | Secret（手工） | `identity.pem`、`identity.key.kms`（团队制备） |
-| Nacos 配置 | 配置中心 | data-id `crypto-config`，group `DEFAULT_GROUP` |
+| `POD_NAME`、`POD_UID` | Downward API 的 `metadata.name`、`metadata.uid` | 将 CertificateRequest 关联到当前 Pod，UID 也用于命名 Enclave |
+| `POD_IP` | Downward API 的 `status.podIP` | 注册 Nacos 实例 |
+| `CERT_ISSUER` | DaemonSet 的 `env`，staging 取 `infini-staging-ca` | 指定签发服务端证书的 ClusterIssuer |
+| `KUBERNETES_SERVICE_HOST`、`KUBERNETES_SERVICE_PORT` | kubelet 自动注入 | 访问 Kubernetes API |
+| `APP_NACOS_SERVER`、`APP_ENV`、`APP_NACOS_USER`、`APP_NACOS_PWD` | `envFrom` 引用的 `crypto-nacos` Secret | 连接 Nacos |
 
-`crypto-config` 结构：
+Launcher 使用 `crypto-enclave-launcher` ServiceAccount 的 Token、CA 和 namespace 访问 Kubernetes API。[命名空间角色](base/rbac-certificate-request.yaml) 授予创建和读取 CertificateRequest 的权限。签发用的临时 vsock 端口由 Launcher 启动时分配，无需配置环境变量。
+
+启动前准备 `crypto-bootstrap-identity` Secret 中的 `identity.pem` 和 `identity.key.kms`，并在 Nacos 的 `SVC` 分组配置 `crypto-config`。
+
+`crypto-config` 的端口应与 Service 和就绪探针保持一致。
 
 ```json
 {
+  "port": 8080,
   "cpus": 2,
   "memory-mib": 768,
   "enclave": {
@@ -129,7 +136,7 @@ device plugin 用另一个标签，只管它自己在哪些节点启动：
    `role=crypto-enclave`、`infini.io/crypto=enclave:NoSchedule`（taint）、`aws-nitro-enclaves-k8s-dp=enabled`；
 2. SSM 执行 `deploy/allocator-ssm.sh`；
 3. 构建并推送 `crypto-enclave`（含 EIF）与 `crypto-enclave-tools` 镜像；
-4. 创建 `nacos-client-auth`、`crypto-bootstrap-identity` Secret，写入 Nacos `crypto-config`；
+4. 创建 `crypto-nacos`、`crypto-bootstrap-identity` Secret，写入 Nacos `SVC` 分组的 `crypto-config`；
 5. ArgoCD 同步 `overlays/staging`（含 device plugin）；
 6. 验证：节点 allocatable 出现 `aws.ec2.nitro/nitro_enclaves: 4`、launcher Pod 就绪、
    `nitro-cli describe-enclaves` 为 RUNNING、Nacos 出现 `infini-crypto` 实例。

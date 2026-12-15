@@ -13,5 +13,4 @@ resources:
   - daemonset-launcher.yaml
   - certificate-identity.yaml
   - service-crypto.yaml
-  - rbac-cert-sync.yaml
-  - cronjob-cert-sync.yaml
+  - rbac-certificate-request.yaml
