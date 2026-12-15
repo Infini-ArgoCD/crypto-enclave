@@ -69,6 +69,12 @@ spec:
             - name: identity
               mountPath: /etc/infini/crypto
               readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             exec:
               command: ["/bin/sh", "-c", "nitro-cli describe-enclaves | grep -q '\"State\": \"RUNNING\"'"]
