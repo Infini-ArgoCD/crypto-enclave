@@ -58,7 +58,7 @@ Enclave 内（crypto 服务）
   └─ 对外提供 mTLS gRPC：Encrypt / Decrypt / Sign / Generate
 ```
 
-KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动审批使用 Kubernetes 身份，不校验 Nitro 证明。签发权限及升级顺序见[证书管理](docs/CERT-SYNC.md)。
+KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动审批使用 Kubernetes 身份，不校验 Nitro 证明。签发权限及升级顺序见[证书管理](docs/CERTIFICATES.md)。
 
 ## 分工
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # 在受信任的工作站手动更新 Roles Anywhere 身份。仅处理启动身份，不访问业务 Secret。
-# 用法：sync-certificates.sh --identity [--dry-run]
+# 用法：rotate-bootstrap-identity.sh [--dry-run]
 set -eu
 umask 077
 
@@ -14,7 +14,6 @@ DRY_RUN="${DRY_RUN:-0}"
 
 for arg in "$@"; do
   case "$arg" in
-    --identity) ;;
     --dry-run) DRY_RUN=1 ;;
     -h|--help) sed -n '2,3p' "$0"; exit 0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;

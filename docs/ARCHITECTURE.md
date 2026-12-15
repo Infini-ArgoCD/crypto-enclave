@@ -24,7 +24,7 @@
 
 ![证书关系](./certificate-relations.svg)
 
-1. [服务证书](CERT-SYNC.md)由每个 Enclave 使用内存中的独立私钥生成 CSR。Launcher 通过动态 vsock 端口转发给 cert-manager。签发成功后才开放业务流量。
+1. [服务证书](CERTIFICATES.md)由每个 Enclave 使用内存中的独立私钥生成 CSR。Launcher 通过动态 vsock 端口转发给 cert-manager。签发成功后才开放业务流量。
 2. Crypto 的 mTLS 服务证书申请 7 天有效期，由 Enclave 提前 48 小时续期。客户端继续校验原有 DNS SAN 和信任链。
 3. `crypto-enclave-identity` 仅用于 Roles Anywhere，独立更新 `crypto-bootstrap-identity` 后滚动重启 Launcher。业务策略保留可信 CA 和业务密钥密文。
 4. 自动审批依赖集群授权，无法独立证明请求来自某个 EIF。

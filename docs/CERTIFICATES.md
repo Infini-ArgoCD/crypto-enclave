@@ -12,7 +12,7 @@
 
 1. 核实 cert-manager 的 ClusterIssuer 已就绪且自动审批可用，检查 `CERT_ISSUER`、ServiceAccount、Token 挂载及访问 Kubernetes API 的网络策略。
 2. 将新 EIF 的 PCR0 加入两把 KMS 密钥的允许列表，暂时保留旧 PCR0。将匹配的新 Launcher 与新 EIF 一同构建，更新对应 overlay 的镜像版本。部署前先在业务 Secret 顶层设置 `ca.crt`，仅有 `tls.ca.crt` 会导致新版启动失败。旧实例仍需原有的 `tls` 对象。
-3. 同步 RBAC 和 DaemonSet，确认旧 `crypto-cert-sync` CronJob、遗留 Job 和旧 RBAC 已清理。若 Argo CD 未开启 prune，应检查残留资源。新 Launcher 与旧 EIF 混用无法验证新流程，旧 Launcher 无法给新 EIF 提供签发端口。
+3. 先同步 [证书申请权限](../base/rbac-certificate-request.yaml)，再滚动更新 Launcher DaemonSet。确保镜像中的 Launcher 与 EIF 配套，启动包必须包含签发端口。
 4. 按实例检查 CertificateRequest 的 Approved、Ready 与 Pod 就绪状态，并验证 BFF 新建 mTLS 连接。若需回滚到旧版本，需保留对应的旧 Secret 版本和 PCR0。
 5. 旧版本退出且回滚窗口结束后，移除旧 `tls` 对象并撤销旧 PCR0。旧双用途证书在过期或撤销前仍可能有效，需独立完成身份轮换和旧证书退役。
 
@@ -25,9 +25,9 @@ kubectl -n crypto-enclave rollout status daemonset/enclave-launcher
 
 `crypto-enclave-identity` 只申请客户端身份。它的源私钥仍在 Kubernetes Secret 中，必须限制读取权限。若要求该身份私钥也不经集群，请在可信环境另行制备证书和 KMS 密文。业务服务证书续签不会更换启动身份。
 
-在受信任工作站监控启动身份到期时间。每次更新身份前先核对 AWS 账号、区域、启动 KMS 密钥和 kubectl 当前集群。以下脚本的非预览模式会读取源身份私钥并在本机临时目录转为 PKCS#8，使用启动 KMS 密钥封装，再更新 `crypto-bootstrap-identity` 并滚动重启 Launcher。脚本不访问业务 Secret。优先使用内存临时目录。
+在受信任工作站监控启动身份到期时间。仅在更新 Roles Anywhere 启动身份时手动运行[轮换脚本](../deploy/rotate-bootstrap-identity.sh)。每次更新身份前先核对 AWS 账号、区域、启动 KMS 密钥和 kubectl 当前集群。以下脚本的非预览模式会读取源身份私钥并在本机临时目录转为 PKCS#8，使用启动 KMS 密钥封装，再更新 `crypto-bootstrap-identity` 并滚动重启 Launcher。脚本不访问业务 Secret。优先使用内存临时目录。
 
 ```sh
-./deploy/sync-certificates.sh --identity --dry-run
-./deploy/sync-certificates.sh --identity
+./deploy/rotate-bootstrap-identity.sh --dry-run
+./deploy/rotate-bootstrap-identity.sh
 ```
