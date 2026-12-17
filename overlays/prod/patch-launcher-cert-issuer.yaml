@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: enclave-launcher
+spec:
+  template:
+    spec:
+      containers:
+        - name: launcher
+          env:
+            - name: CERT_ISSUER
+              value: infini-prod-ca

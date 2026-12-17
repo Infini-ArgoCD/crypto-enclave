@@ -17,6 +17,8 @@ patches:
   - path: patch-namespace-workspace.yaml
   - path: patch-serviceaccount-irsa.yaml
   - path: patch-certificate-issuer.yaml
+  # base 里 CERT_ISSUER 是 staging CA，prod 必须指向 infini-prod-ca
+  - path: patch-launcher-cert-issuer.yaml
   - path: patch-nacos-env.yaml
   # prod 节点的 allocator 1.5.4 预留的是 1Gi 大页（staging 1.5.3 是 2Mi）
   - path: patch-launcher-hugepages.yaml
