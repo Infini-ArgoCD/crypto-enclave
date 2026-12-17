@@ -13,6 +13,8 @@ images:
     newTag: prod-v0.1.0-1
 
 patches:
+  # base 里 workspace 标签写死 test，prod 必须覆盖，否则 KubeSphere 把项目归到测试环境
+  - path: patch-namespace-workspace.yaml
   - path: patch-serviceaccount-irsa.yaml
   - path: patch-certificate-issuer.yaml
   - path: patch-nacos-env.yaml
