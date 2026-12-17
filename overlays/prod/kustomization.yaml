@@ -16,3 +16,5 @@ patches:
   - path: patch-serviceaccount-irsa.yaml
   - path: patch-certificate-issuer.yaml
   - path: patch-nacos-env.yaml
+  # prod 节点的 allocator 1.5.4 预留的是 1Gi 大页（staging 1.5.3 是 2Mi）
+  - path: patch-launcher-hugepages.yaml
