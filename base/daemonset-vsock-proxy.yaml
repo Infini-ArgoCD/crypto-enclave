@@ -31,7 +31,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: proxy
-          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools:staging-v0.1.0-1
+          image: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools:v0.1.0-1
           imagePullPolicy: IfNotPresent
           securityContext:
             privileged: true
@@ -72,3 +72,19 @@ spec:
         - name: allowlist
           configMap:
             name: vsock-proxy-allowlist
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vsock-proxy-allowlist
+  namespace: crypto-enclave
+data:
+  8000.yaml: |
+    allowlist:
+    - {address: kms.ap-east-1.amazonaws.com, port: 443}
+  8001.yaml: |
+    allowlist:
+    - {address: secretsmanager.ap-east-1.amazonaws.com, port: 443}
+  8002.yaml: |
+    allowlist:
+    - {address: rolesanywhere.ap-east-1.amazonaws.com, port: 443}

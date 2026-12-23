@@ -6,11 +6,8 @@ namespace: crypto-enclave
 resources:
   - namespace.yaml
   - serviceaccount.yaml
-  - configmap-nacos-client.yaml
-  - configmap-vsock-proxy.yaml
   - daemonset-nitro-device-plugin.yaml
   - daemonset-vsock-proxy.yaml
   - daemonset-launcher.yaml
   - certificate-identity.yaml
   - service-crypto.yaml
-  - rbac-certificate-request.yaml

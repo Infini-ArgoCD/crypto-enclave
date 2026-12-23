@@ -1,14 +1,15 @@
 # crypto-enclave
 
-Nitro Enclaves 加密服务的节点侧组件（infini-staging 试点）。
+Nitro Enclaves 加密服务的节点侧组件。请只渲染环境目录，base 不含完整的环境参数。
 
-## 架构总览
+| 环境 | ArgoCD 路径 | 集群 | 额外 Nacos 注册 |
+| --- | --- | --- | --- |
+| test | `overlays/test` | infini-staging | sandbox |
+| prod | `overlays/prod` | infini-prod | 无 |
 
-![整体架构](docs/architecture-overview.svg)
+每个环境的 `environment.yaml` 设置企业空间、IRSA 角色和证书签发器，工具镜像版本固定在 base，Launcher 镜像仓库和标签由各自的 `kustomization.yaml` 管理。两个集群分别提供 `crypto-nacos` 和 `crypto-bootstrap-identity` Secret。主 namespace 由各自的 `APP_ENV` 指定。
 
-![证书关系](docs/certificate-relations.svg)
-
-详细说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+迁移时同步更新测试 Application 的 source.path 和流水线写入路径。同步前检查旧 ConfigMap `nacos-client` 是否存在仓库外的使用方。生产首次同步前必须替换 `prod-pending`，核对 ECR、生产 IRSA 角色与信任策略、ClusterIssuer、节点和身份材料。
 
 ### 构建链路
 
@@ -24,10 +25,10 @@ infini-service-crypto (tag)
 infini-enclave-launcher (tag)
   └─ crypto-enclave-launcher
        ├─ go build launcher main
-       ├─ 从 S3 拉 latest crypto.eif
+       ├─ 从 S3 按版本下载 crypto.eif 并校验 SHA-256
        ├─ podman build  (Dockerfile COPY main + crypto.eif → /app/)
-       ├─ push ECR crypto-enclave:<tag>
-       └─ bump 本仓库 overlays/staging 的 newTag
+       ├─ push ECR <env>/infini-crypto-enclave:<env>-<tag>
+       └─ bump 本仓库 overlays/<env> 的 newTag
 ```
 
 `buildah --timestamp 0` 是 PCR0 可复现的前提：`docker build` 的 layer 时间戳每次都变，
@@ -58,7 +59,7 @@ Enclave 内（crypto 服务）
   └─ 对外提供 mTLS gRPC：Encrypt / Decrypt / Sign / Generate
 ```
 
-KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动审批使用 Kubernetes 身份，不校验 Nitro 证明。签发权限及升级顺序见[证书管理](docs/CERTIFICATES.md)。
+KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动审批使用 Kubernetes 身份，不校验 Nitro 证明。
 
 ## 分工
 
@@ -77,7 +78,7 @@ allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机�
 
 | 仓库 | 内容 | 构建方 |
 |---|---|---|
-| `crypto-enclave` | launcher 二进制 + `/app/crypto.eif` | `infini-enclave-launcher` 流水线（EIF 用 buildah `--timestamp 0` 可复现构建，PCR0 固定） |
+| `<env>/infini-crypto-enclave` | launcher 二进制 + `/app/crypto.eif` | `infini-enclave-launcher` 流水线（EIF 用 buildah `--timestamp 0` 可复现构建，PCR0 固定） |
 | `crypto-enclave-tools` | nitro-cli + vsock-proxy | `tools/Jenkinsfile` |
 
 EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路径一致），不再通过 hostPath 分发。
@@ -90,11 +91,11 @@ EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路�
 |---|---|---|
 | `POD_NAME`、`POD_UID` | Downward API 的 `metadata.name`、`metadata.uid` | 将 CertificateRequest 关联到当前 Pod，UID 也用于命名 Enclave |
 | `POD_IP` | Downward API 的 `status.podIP` | 注册 Nacos 实例 |
-| `CERT_ISSUER` | DaemonSet 的 `env`，staging 取 `infini-staging-ca` | 指定签发服务端证书的 ClusterIssuer |
+| `CERT_ISSUER` | DaemonSet 的 `env`，test 取 `infini-staging-ca` | 指定签发服务端证书的 ClusterIssuer |
 | `KUBERNETES_SERVICE_HOST`、`KUBERNETES_SERVICE_PORT` | kubelet 自动注入 | 访问 Kubernetes API |
 | `APP_NACOS_SERVER`、`APP_ENV`、`APP_NACOS_USER`、`APP_NACOS_PWD` | `envFrom` 引用的 `crypto-nacos` Secret | 连接 Nacos |
 
-Launcher 使用 `crypto-enclave-launcher` ServiceAccount 的 Token、CA 和 namespace 访问 Kubernetes API。[命名空间角色](base/rbac-certificate-request.yaml) 授予创建和读取 CertificateRequest 的权限。签发用的临时 vsock 端口由 Launcher 启动时分配，无需配置环境变量。
+Launcher 使用 `crypto-enclave-launcher` ServiceAccount 的 Token、CA 和 namespace 访问 Kubernetes API。[命名空间角色](base/serviceaccount.yaml) 授予创建和读取 CertificateRequest 的权限。签发用的临时 vsock 端口由 Launcher 启动时分配，无需配置环境变量。
 
 启动前准备 `crypto-bootstrap-identity` Secret 中的 `identity.pem` 和 `identity.key.kms`，并在 Nacos 的 `SVC` 分组配置 `crypto-config`。
 
@@ -127,7 +128,7 @@ device plugin 用另一个标签，只管它自己在哪些节点启动：
 
 - `nodeSelector: aws-nitro-enclaves-k8s-dp=enabled`
 
-节点组由 launch template `infini-staging-crypto-enclave` 创建（`EnclaveOptions: Enabled`、`m7i.xlarge`）。
+测试节点组由 launch template `infini-staging-crypto-enclave` 创建（`EnclaveOptions: Enabled`、`m7i.xlarge`）。
 注意：`m7i-flex` 不支持 Nitro Enclaves，不能用 flex 机型。
 
 ## 落地顺序
@@ -137,6 +138,6 @@ device plugin 用另一个标签，只管它自己在哪些节点启动：
 2. SSM 执行 `deploy/allocator-ssm.sh`；
 3. 构建并推送 `crypto-enclave`（含 EIF）与 `crypto-enclave-tools` 镜像；
 4. 创建 `crypto-nacos`、`crypto-bootstrap-identity` Secret，写入 Nacos `SVC` 分组的 `crypto-config`；
-5. ArgoCD 同步 `overlays/staging`（含 device plugin）；
+5. ArgoCD 同步 `overlays/<env>`（含 device plugin）；
 6. 验证：节点 allocatable 出现 `aws.ec2.nitro/nitro_enclaves: 4`、launcher Pod 就绪、
    `nitro-cli describe-enclaves` 为 RUNNING、Nacos 出现 `infini-crypto` 实例。

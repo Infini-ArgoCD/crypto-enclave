@@ -13,7 +13,6 @@ spec:
     algorithm: ECDSA
     size: 256
   issuerRef:
-    name: infini-staging-ca
     kind: ClusterIssuer
   usages:
     - digital signature

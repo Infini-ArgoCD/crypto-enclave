@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: crypto-enclave
+
+resources:
+  - ../../base
+
+patches:
+  - path: environment.yaml
+
+images:
+  - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
+    newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/prod/infini-crypto-enclave
+    newTag: prod-pending
