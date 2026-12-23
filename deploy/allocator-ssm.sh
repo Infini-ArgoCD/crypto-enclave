@@ -15,7 +15,7 @@ dnf install -y aws-nitro-enclaves-cli
 
 # 3. 预留 2 vCPU / 1024 MiB。
 #    - 内存必须略大于 enclave 实际申请量：768 MiB 会因页对齐开销报 E27，故留 1024。
-#    - Pod 侧需显式请求 hugepages-2Mi: 1Gi（见 base/daemonset-launcher.yaml），
+#    - Pod 侧需显式请求 hugepages-2Mi: 1Gi（见 base/resources.yaml），
 #      否则容器 cgroup 的 hugetlb 配额为 0，nitro-cli 同样报 E27。
 mkdir -p /etc/nitro_enclaves
 cat > /etc/nitro_enclaves/allocator.yaml <<'EOF'

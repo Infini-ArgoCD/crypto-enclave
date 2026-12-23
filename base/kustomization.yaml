@@ -4,10 +4,4 @@ kind: Kustomization
 namespace: crypto-enclave
 
 resources:
-  - namespace.yaml
-  - serviceaccount.yaml
-  - daemonset-nitro-device-plugin.yaml
-  - daemonset-vsock-proxy.yaml
-  - daemonset-launcher.yaml
-  - certificate-identity.yaml
-  - service-crypto.yaml
+  - resources.yaml

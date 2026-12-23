@@ -7,7 +7,7 @@ Nitro Enclaves 加密服务的节点侧组件。请只渲染环境目录，base 
 | test | `overlays/test` | infini-staging | sandbox |
 | prod | `overlays/prod` | infini-prod | 无 |
 
-每个环境的 `environment.yaml` 设置企业空间、IRSA 角色和证书签发器，工具镜像版本固定在 base，Launcher 镜像仓库和标签由各自的 `kustomization.yaml` 管理。两个集群分别提供 `crypto-nacos` 和 `crypto-bootstrap-identity` Secret。主 namespace 由各自的 `APP_ENV` 指定。
+每个环境的 `environment.yaml` 设置企业空间、IRSA 角色和证书签发器，base 使用 `crypto-launcher` 和 `crypto-runtime` 作为镜像名，各环境的 `kustomization.yaml` 用 `newName` 指定 ECR 仓库，用 `newTag` 分别管理版本。两个集群分别提供 `crypto-nacos` 和 `crypto-bootstrap-identity` Secret。主 namespace 由各自的 `APP_ENV` 指定。
 
 迁移时同步更新测试 Application 的 source.path 和流水线写入路径。同步前检查旧 ConfigMap `nacos-client` 是否存在仓库外的使用方。首次同步前确认目标仓库已发布对应的 launcher 和 runtime 标签，核对 ECR、生产 IRSA 角色与信任策略、ClusterIssuer、节点和身份材料。
 
@@ -68,9 +68,9 @@ KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动
 |---|---|---|
 | 节点内核 | `nitro_enclaves` 模块、`/dev/nitro_enclaves` | EKS AMI 自带 |
 | 节点资源 | allocator 预留 2 vCPU / 1024 MiB | [deploy/allocator-ssm.sh](deploy/allocator-ssm.sh) 经 SSM 一次性执行 |
-| enclave 设备调度 | `aws.ec2.nitro/nitro_enclaves` 扩展资源 | `base/daemonset-nitro-device-plugin.yaml`（GitOps，AWS 官方公开镜像） |
-| 节点出口 | vsock-proxy 8000/8001/8002 | `base/daemonset-vsock-proxy.yaml`（GitOps） |
-| Enclave 生命周期 | `nitro-cli run-enclave` 监督、vsock bootstrap、Nacos 注册 | `base/daemonset-launcher.yaml`（GitOps，镜像 `crypto-enclave`） |
+| enclave 设备调度 | `aws.ec2.nitro/nitro_enclaves` 扩展资源 | `base/resources.yaml`（GitOps，AWS 官方公开镜像） |
+| 节点出口 | vsock-proxy 8000/8001/8002 | `base/resources.yaml`（GitOps） |
+| Enclave 生命周期 | `nitro-cli run-enclave` 监督、vsock bootstrap、Nacos 注册 | `base/resources.yaml`（GitOps，镜像 `crypto-enclave`） |
 | 工具镜像 | nitro-cli + vsock-proxy | `tools/Dockerfile` → ECR `<env>/infini-service-crypto:runtime-<tag>` |
 
 allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机上真实扣掉，容器无权替 kubelet 做这个资源裁决。
@@ -86,7 +86,7 @@ EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路�
 
 ## 运行时依赖
 
-[Launcher DaemonSet](base/daemonset-launcher.yaml) 中的环境变量由以下来源提供。
+[Launcher DaemonSet](base/resources.yaml) 中的环境变量由以下来源提供。
 
 | 环境变量 | 来源 | 用途 |
 |---|---|---|
@@ -96,7 +96,7 @@ EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路�
 | `KUBERNETES_SERVICE_HOST`、`KUBERNETES_SERVICE_PORT` | kubelet 自动注入 | 访问 Kubernetes API |
 | `APP_NACOS_SERVER`、`APP_ENV`、`APP_NACOS_USER`、`APP_NACOS_PWD` | `envFrom` 引用的 `crypto-nacos` Secret | 连接 Nacos |
 
-Launcher 使用 `crypto-enclave-launcher` ServiceAccount 的 Token、CA 和 namespace 访问 Kubernetes API。[命名空间角色](base/serviceaccount.yaml) 授予创建和读取 CertificateRequest 的权限。签发用的临时 vsock 端口由 Launcher 启动时分配，无需配置环境变量。
+Launcher 使用 `crypto-enclave-launcher` ServiceAccount 的 Token、CA 和 namespace 访问 Kubernetes API。[命名空间角色](base/resources.yaml) 授予创建和读取 CertificateRequest 的权限。签发用的临时 vsock 端口由 Launcher 启动时分配，无需配置环境变量。
 
 启动前准备 `crypto-bootstrap-identity` Secret 中的 `identity.pem` 和 `identity.key.kms`，并在 Nacos 的 `SVC` 分组配置 `crypto-config`。
 

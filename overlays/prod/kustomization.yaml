@@ -10,9 +10,9 @@ patches:
   - path: environment.yaml
 
 images:
-  - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
+  - name: crypto-launcher
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/prod/infini-service-crypto
     newTag: launcher-v0.1.0-12
-  - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools
+  - name: crypto-runtime
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/prod/infini-service-crypto
     newTag: runtime-v0.1.0-1

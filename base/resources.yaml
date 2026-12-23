@@ -1,0 +1,338 @@
+# namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crypto-enclave
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
+---
+# serviceaccount
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: crypto-enclave-launcher
+  namespace: crypto-enclave
+---
+# 申请由 cert-manager 内置控制器审批。Launcher 无需读写 Secret 或修改审批状态。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: crypto-certificate-request
+  namespace: crypto-enclave
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificaterequests"]
+    verbs: ["create", "get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: crypto-certificate-request
+  namespace: crypto-enclave
+subjects:
+  - kind: ServiceAccount
+    name: crypto-enclave-launcher
+    namespace: crypto-enclave
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: crypto-certificate-request
+---
+# daemonset-nitro-device-plugin
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: aws-nitro-enclaves-k8s-daemonset
+  labels:
+    name: aws-nitro-enclaves-k8s-dp
+    role: agent
+spec:
+  selector:
+    matchLabels:
+      name: aws-nitro-enclaves-k8s-dp
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        name: aws-nitro-enclaves-k8s-dp
+      annotations:
+        node.kubernetes.io/bootstrap-checkpoint: "true"
+    spec:
+      # 只有打过该标签的 enclave-enabled 节点才会起插件
+      nodeSelector:
+        aws-nitro-enclaves-k8s-dp: enabled
+      priorityClassName: system-node-critical
+      hostname: aws-nitro-enclaves-k8s-dp
+      containers:
+        - name: aws-nitro-enclaves-k8s-dp
+          env:
+            # 每节点最多 4 个 enclave 槽位（AWS 上限）
+            - name: MAX_ENCLAVES_PER_NODE
+              value: "4"
+            # 不广告 offline CPU；enclave 内存由节点侧 allocator 预留
+            - name: ENCLAVE_CPU_ADVERTISEMENT
+              value: "false"
+          image: public.ecr.aws/aws-nitro-enclaves/aws-nitro-enclaves-k8s-device-plugin:0.4.2
+          imagePullPolicy: Always
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits:
+              cpu: 100m
+              memory: 15Mi
+            requests:
+              cpu: 10m
+              memory: 15Mi
+          volumeMounts:
+            # device plugin 与 kubelet 通信的固定路径，无法省略
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev-dir
+              mountPath: /dev
+            - name: sys-dir
+              mountPath: /sys
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev-dir
+          hostPath:
+            path: /dev
+        - name: sys-dir
+          hostPath:
+            path: /sys
+      terminationGracePeriodSeconds: 30
+---
+# daemonset-vsock-proxy
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vsock-proxy
+  namespace: crypto-enclave
+  labels:
+    app.kubernetes.io/name: vsock-proxy
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vsock-proxy
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vsock-proxy
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # 纯 TCP 转发不需要 Launcher 的证书申请权限或集群凭证。
+      automountServiceAccountToken: false
+      nodeSelector:
+        role: crypto-enclave
+      tolerations:
+        - key: infini.io/crypto
+          operator: Equal
+          value: enclave
+          effect: NoSchedule
+      containers:
+        - name: proxy
+          image: crypto-runtime
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+            seccompProfile:
+              type: Unconfined
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              vsock-proxy 8000 kms.ap-east-1.amazonaws.com 443 --config /etc/vsock/8000.yaml &
+              vsock-proxy 8001 secretsmanager.ap-east-1.amazonaws.com 443 --config /etc/vsock/8001.yaml &
+              vsock-proxy 8002 rolesanywhere.ap-east-1.amazonaws.com 443 --config /etc/vsock/8002.yaml &
+              wait
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "[ \"$(pgrep -cf '^vsock-proxy 80')\" = 3 ]"]
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "[ \"$(pgrep -cf '^vsock-proxy 80')\" = 3 ]"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: allowlist
+              mountPath: /etc/vsock
+              readOnly: true
+      volumes:
+        - name: allowlist
+          configMap:
+            name: vsock-proxy-allowlist
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vsock-proxy-allowlist
+  namespace: crypto-enclave
+data:
+  8000.yaml: |
+    allowlist:
+    - {address: kms.ap-east-1.amazonaws.com, port: 443}
+  8001.yaml: |
+    allowlist:
+    - {address: secretsmanager.ap-east-1.amazonaws.com, port: 443}
+  8002.yaml: |
+    allowlist:
+    - {address: rolesanywhere.ap-east-1.amazonaws.com, port: 443}
+---
+# daemonset-launcher
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: enclave-launcher
+  namespace: crypto-enclave
+  labels:
+    app.kubernetes.io/name: enclave-launcher
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: enclave-launcher
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: enclave-launcher
+    spec:
+      serviceAccountName: crypto-enclave-launcher
+      nodeSelector:
+        role: crypto-enclave
+      tolerations:
+        - key: infini.io/crypto
+          operator: Equal
+          value: enclave
+          effect: NoSchedule
+      containers:
+        - name: launcher
+          # 由 infini-enclave-launcher 流水线构建：镜像内同时含 launcher 二进制与
+          # 可复现构建的 /app/crypto.eif（PCR0 已固定在 KMS attested 策略里），
+          # 因此不需要 hostPath 分发 EIF。
+          image: crypto-launcher
+          imagePullPolicy: IfNotPresent
+          env:
+            # POD_NAME 和 POD_UID 关联证书申请与当前 Pod，POD_IP 用于 Nacos 注册。
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          # KUBERNETES_SERVICE_HOST 和 KUBERNETES_SERVICE_PORT 由 kubelet 注入。
+          envFrom:
+            # launcher 读取 APP_NACOS_SERVER / APP_ENV / APP_NACOS_USER / APP_NACOS_PWD
+            - secretRef:
+                name: crypto-nacos
+          resources:
+            # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供。
+            # hugepages-2Mi 必须显式声明：否则容器 cgroup 的 hugetlb 配额为 0，
+            # nitro-cli 会报 E27（即使节点上已有 hugepage 池）。
+            # 该值需与节点侧 allocator 的 memory_mib 匹配（当前 1024 MiB）。
+            # 前置条件：kubelet 必须在 allocator 配置 hugepage 之后启动，
+            # 否则节点上报 hugepages-2Mi 为 0，Pod 会一直 Pending。
+            requests:
+              cpu: 50m
+              memory: 128Mi
+              hugepages-2Mi: 1Gi
+              aws.ec2.nitro/nitro_enclaves: "1"
+            limits:
+              cpu: 300m
+              memory: 2Gi
+              hugepages-2Mi: 1Gi
+              aws.ec2.nitro/nitro_enclaves: "1"
+          volumeMounts:
+            # identity.pem + identity.key.kms，仅经 vsock 交付给 enclave
+            - name: identity
+              mountPath: /etc/infini/crypto
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "nitro-cli describe-enclaves | grep -q '\"State\": \"RUNNING\"'"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 3
+      volumes:
+        - name: identity
+          secret:
+            secretName: crypto-bootstrap-identity
+            defaultMode: 0400
+---
+# certificate-identity
+# 只用于 Roles Anywhere。服务端证书由各 Enclave 单独生成 CSR 申请。
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: crypto-enclave-identity
+  namespace: crypto-enclave
+spec:
+  commonName: crypto-enclave
+  secretName: crypto-enclave-identity
+  duration: 8760h
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: ClusterIssuer
+  usages:
+    - digital signature
+    - client auth
+---
+# service-crypto
+# 集群内访问 enclave 内 crypto gRPC 服务的稳定入口。
+# 注意：BFF（infini-kit）当前实际通过 Nacos 服务发现直连 Pod IP:8080，
+#   不经过此 Service；Service 仅供其他不走 Nacos 的调用方或作为备用入口。
+# launcher Pod 在 Pod 网络命名空间监听 8080 并经 vsock 转发进 enclave
+# （enclave 内部 vsock 端口为 50051，由 launcher 代理到 Pod 的 8080）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: infini-crypto
+  namespace: crypto-enclave
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: enclave-launcher
+  ports:
+    - name: grpc
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
