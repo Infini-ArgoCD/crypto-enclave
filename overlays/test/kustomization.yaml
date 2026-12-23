@@ -11,7 +11,7 @@ patches:
 
 images:
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
-    newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/test/infini-crypto-enclave
-    newTag: test-v0.1.0-13
+    newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/test/infini-service-crypto
+    newTag: launcher-v0.1.0-13
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools
     newTag: v0.1.0-1
