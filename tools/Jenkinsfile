@@ -6,9 +6,8 @@ pipeline {
         buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '10'))
     }
     parameters {
-        string(name: 'TAG', defaultValue: 'main', description: 'Source branch or tag to build from')
+        string(name: 'TAG', defaultValue: '', description: 'Image version, e.g. v0.1.0-2')
         choice(name: 'TARGET', choices: ['builder', 'runtime'], description: 'Builder tags use the builder- prefix')
-        string(name: 'IMAGE_TAG', defaultValue: 'v0.1.0-2', description: 'Image tag pushed to ECR')
     }
     environment {
         ECR_REGISTRY = '400534945462.dkr.ecr.ap-east-1.amazonaws.com'
@@ -18,8 +17,8 @@ pipeline {
         stage('Validate parameters') {
             steps {
                 script {
-                    if (!(params.IMAGE_TAG ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/)) {
-                        error('IMAGE_TAG is required and must contain only letters, digits, underscore, dot or hyphen')
+                    if (!(params.TAG ==~ /[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/)) {
+                        error('Enter a valid image version, e.g. v0.1.0-2')
                     }
                 }
             }
@@ -27,7 +26,7 @@ pipeline {
         stage('Clone repository') {
             steps {
                 deleteDir()
-                checkout(scm: [$class: 'GitSCM', branches: [[name: params.TAG]],
+                checkout(scm: [$class: 'GitSCM', branches: [[name: '*/main']],
                     userRemoteConfigs: [[url: 'https://github.com/Infini-ArgoCD/crypto-enclave.git', credentialsId: 'infini-argo']]], poll: false)
             }
         }
@@ -53,8 +52,8 @@ aws ecr describe-repositories --region ap-east-1 --repository-names "$IMAGE_REPO
   aws ecr create-repository --region ap-east-1 --repository-name "$IMAGE_REPOSITORY" --image-scanning-configuration scanOnPush=true
 aws ecr get-login-password --region ap-east-1 | podman login --username AWS --password-stdin "$ECR_REGISTRY"
 case "$TARGET" in
-  builder) tag="builder-$IMAGE_TAG" ;;
-  runtime) tag="$IMAGE_TAG" ;;
+  builder) tag="builder-$TAG" ;;
+  runtime) tag="$TAG" ;;
   *) exit 1 ;;
 esac
 image="$ECR_REGISTRY/$IMAGE_REPOSITORY:$tag"

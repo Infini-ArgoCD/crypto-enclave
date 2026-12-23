@@ -13,7 +13,7 @@ Nitro Enclaves 加密服务的节点侧组件。请只渲染环境目录，base 
 
 ### 构建链路
 
-工具流水线使用 `tools/Jenkinsfile`。首次切换时先选择 `TARGET=builder` 和 `IMAGE_TAG=v0.1.0-2`，发布 `crypto-enclave-tools:builder-v0.1.0-2`。Jenkins 的 go 模板负责编译，附加的工具容器负责构建、发布和校验 EIF。只有构建 EIF 的工具容器需要特权模式。节点上的 vsock-proxy 使用独立的 runtime 目标，不随 builder 发布。
+工具流水线使用 `tools/Jenkinsfile`，固定从 `main` 拉取源码，`TAG` 只指定镜像版本。以 `TAG=v0.1.0-2` 为例，默认选择 `builder` 时发布 `crypto-enclave-tools:builder-v0.1.0-2`，选择 `runtime` 时发布 `crypto-enclave-tools:v0.1.0-2`。流水线只推送 ECR。发布 runtime 后需更新目标环境 overlay 的工具镜像版本并同步 ArgoCD。Jenkins 的 go 模板负责编译，附加的工具容器负责构建、发布和校验 EIF。只有构建 EIF 的工具容器需要特权模式。节点上的 vsock-proxy 使用独立的 runtime 目标，不随 builder 发布。
 
 ```
 infini-service-crypto (tag)
