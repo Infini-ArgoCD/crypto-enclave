@@ -12,4 +12,6 @@ patches:
 images:
   - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/prod/infini-crypto-enclave
-    newTag: prod-pending
+    newTag: prod-v0.1.0-12
+  - name: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/crypto-enclave-tools
+    newTag: prod-v0.1.0-1
