@@ -13,19 +13,20 @@ Nitro Enclaves 加密服务的节点侧组件。请只渲染环境目录，base 
 
 ### 构建链路
 
+工具流水线使用 `tools/Jenkinsfile`。首次切换时先选择 `TARGET=builder` 和 `IMAGE_TAG=v0.1.0-2`，发布 `crypto-enclave-tools:builder-v0.1.0-2`。Jenkins 的 go 模板负责编译，附加的工具容器负责构建、发布和校验 EIF。只有构建 EIF 的工具容器需要特权模式。节点上的 vsock-proxy 使用独立的 runtime 目标，不随 builder 发布。
+
 ```
 infini-service-crypto (tag)
   └─ crypto-build-eif
        ├─ go build -buildvcs=false
        ├─ buildah bud --timestamp 0 --isolation chroot --storage-driver vfs
        └─ nitro-cli build-enclave
-            ├─ S3 crypto/crypto.eif
-            └─ S3 crypto/manifest.json   (PCR0)
+            └─ ORAS → ECR <env>/infini-service-crypto:<env>-<tag> (crypto.eif + manifest.json)
 
 infini-enclave-launcher (tag)
   └─ crypto-enclave-launcher
        ├─ go build launcher main
-       ├─ 从 S3 按版本下载 crypto.eif 并校验 SHA-256
+       ├─ 按 EIF_TAG 解析 OCI digest，拉取 crypto.eif 并核对 SHA-256、PCR0
        ├─ podman build  (Dockerfile COPY main + crypto.eif → /app/)
        ├─ push ECR <env>/infini-crypto-enclave:<env>-<tag>
        └─ bump 本仓库 overlays/<env> 的 newTag

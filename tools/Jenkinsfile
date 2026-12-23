@@ -7,7 +7,8 @@ pipeline {
     }
     parameters {
         string(name: 'TAG', defaultValue: 'main', description: 'Source branch or tag to build from')
-        string(name: 'IMAGE_TAG', defaultValue: 'staging-v0.1.0-1', description: 'Image tag pushed to ECR')
+        choice(name: 'TARGET', choices: ['builder', 'runtime'], description: 'Builder tags use the builder- prefix')
+        string(name: 'IMAGE_TAG', defaultValue: 'v0.1.0-2', description: 'Image tag pushed to ECR')
     }
     environment {
         ECR_REGISTRY = '400534945462.dkr.ecr.ap-east-1.amazonaws.com'
@@ -27,7 +28,7 @@ pipeline {
             steps {
                 deleteDir()
                 checkout(scm: [$class: 'GitSCM', branches: [[name: params.TAG]],
-                    userRemoteConfigs: [[url: 'https://github.com/Infini-ArgoCD/crypto-enclave.git']]], poll: false)
+                    userRemoteConfigs: [[url: 'https://github.com/Infini-ArgoCD/crypto-enclave.git', credentialsId: 'infini-argo']]], poll: false)
             }
         }
         stage('Build and push image') {
@@ -51,9 +52,15 @@ aws --version
 aws ecr describe-repositories --region ap-east-1 --repository-names "$IMAGE_REPOSITORY" >/dev/null 2>&1 || \
   aws ecr create-repository --region ap-east-1 --repository-name "$IMAGE_REPOSITORY" --image-scanning-configuration scanOnPush=true
 aws ecr get-login-password --region ap-east-1 | podman login --username AWS --password-stdin "$ECR_REGISTRY"
-podman build --platform linux/amd64 -f tools/Dockerfile -t "$ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG" .
-podman push "$ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG"
-echo "pushed $ECR_REGISTRY/$IMAGE_REPOSITORY:$IMAGE_TAG"
+case "$TARGET" in
+  builder) tag="builder-$IMAGE_TAG" ;;
+  runtime) tag="$IMAGE_TAG" ;;
+  *) exit 1 ;;
+esac
+image="$ECR_REGISTRY/$IMAGE_REPOSITORY:$tag"
+podman build --target "$TARGET" --platform linux/amd64 -f tools/Dockerfile -t "$image" tools
+podman push "$image"
+echo "pushed $image"
 '''
                 }
             }

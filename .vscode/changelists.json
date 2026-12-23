@@ -1,0 +1,20 @@
+{
+  "changelists": [
+    {
+      "name": "Default",
+      "files": [
+        "overlays/prod/kustomization.yaml",
+        "overlays/prod/patch-certificate-issuer.yaml",
+        "overlays/prod/patch-launcher-cert-issuer.yaml",
+        "overlays/prod/patch-launcher-hugepages.yaml",
+        "overlays/prod/patch-nacos-env.yaml",
+        "overlays/prod/patch-namespace-workspace.yaml",
+        "overlays/prod/patch-serviceaccount-irsa.yaml",
+        "overlays/test/kustomization.yaml",
+        "overlays/prod/environment.yaml",
+        ".vscode/changelists.json"
+      ]
+    }
+  ],
+  "active": "Default"
+}

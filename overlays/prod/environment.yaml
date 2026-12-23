@@ -41,14 +41,6 @@ spec:
               hugepages-1Gi: 1Gi
 ---
 apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: nacos-client
-  namespace: crypto-enclave
-data:
-  NACOS_NAMESPACE_ID: prod
----
-apiVersion: v1
 kind: Namespace
 metadata:
   name: crypto-enclave
