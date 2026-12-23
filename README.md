@@ -9,11 +9,11 @@ Nitro Enclaves 加密服务的节点侧组件。请只渲染环境目录，base 
 
 每个环境的 `environment.yaml` 设置企业空间、IRSA 角色和证书签发器，工具镜像版本固定在 base，Launcher 镜像仓库和标签由各自的 `kustomization.yaml` 管理。两个集群分别提供 `crypto-nacos` 和 `crypto-bootstrap-identity` Secret。主 namespace 由各自的 `APP_ENV` 指定。
 
-迁移时同步更新测试 Application 的 source.path 和流水线写入路径。同步前检查旧 ConfigMap `nacos-client` 是否存在仓库外的使用方。生产首次同步前必须替换 `prod-pending`，核对 ECR、生产 IRSA 角色与信任策略、ClusterIssuer、节点和身份材料。
+迁移时同步更新测试 Application 的 source.path 和流水线写入路径。同步前检查旧 ConfigMap `nacos-client` 是否存在仓库外的使用方。首次同步前确认目标仓库已发布对应的 launcher 和 runtime 标签，核对 ECR、生产 IRSA 角色与信任策略、ClusterIssuer、节点和身份材料。
 
 ### 构建链路
 
-工具流水线使用 `tools/Jenkinsfile`，固定从 `main` 拉取源码，`TAG` 只指定镜像版本。以 `TAG=v0.1.0-2` 为例，默认选择 `builder` 时发布 `crypto-enclave-tools:builder-v0.1.0-2`，选择 `runtime` 时发布 `crypto-enclave-tools:v0.1.0-2`。流水线只推送 ECR。发布 runtime 后需更新目标环境 overlay 的工具镜像版本并同步 ArgoCD。Jenkins 的 go 模板负责编译，附加的工具容器负责构建、发布和校验 EIF。只有构建 EIF 的工具容器需要特权模式。节点上的 vsock-proxy 使用独立的 runtime 目标，不随 builder 发布。
+工具流水线使用 `tools/Jenkinsfile`，固定从 `main` 拉取。选择 ENV（test 或 prod）和 TARGET（builder 或 runtime），TAG 填不含前缀的版本。四种制品共用 `<env>/infini-service-crypto`，分别使用 builder-、runtime-、eif- 和 launcher- 前缀。工具流水线只推送 ECR。更新 runtime 时需修改目标 overlay 并同步 ArgoCD。Jenkins 的 go 模板负责编译，附加的工具容器负责构建、发布和校验 EIF。只有构建 EIF 的工具容器需要特权模式。节点上的 vsock-proxy 使用独立的 runtime 目标，不随 builder 发布。
 
 ```
 infini-service-crypto (tag)
@@ -21,14 +21,14 @@ infini-service-crypto (tag)
        ├─ go build -buildvcs=false
        ├─ buildah bud --timestamp 0 --isolation chroot --storage-driver vfs
        └─ nitro-cli build-enclave
-            └─ ORAS → ECR <env>/infini-service-crypto:<env>-<tag> (crypto.eif + manifest.json)
+            └─ ORAS → ECR <env>/infini-service-crypto:eif-<tag> (crypto.eif + manifest.json)
 
 infini-enclave-launcher (tag)
   └─ crypto-enclave-launcher
        ├─ go build launcher main
        ├─ 按 EIF_TAG 解析 OCI digest，拉取 crypto.eif 并核对 SHA-256、PCR0
        ├─ podman build  (Dockerfile COPY main + crypto.eif → /app/)
-       ├─ push ECR <env>/infini-crypto-enclave:<env>-<tag>
+       ├─ push ECR <env>/infini-service-crypto:launcher-<tag>
        └─ bump 本仓库 overlays/<env> 的 newTag
 ```
 
@@ -71,7 +71,7 @@ KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动
 | enclave 设备调度 | `aws.ec2.nitro/nitro_enclaves` 扩展资源 | `base/daemonset-nitro-device-plugin.yaml`（GitOps，AWS 官方公开镜像） |
 | 节点出口 | vsock-proxy 8000/8001/8002 | `base/daemonset-vsock-proxy.yaml`（GitOps） |
 | Enclave 生命周期 | `nitro-cli run-enclave` 监督、vsock bootstrap、Nacos 注册 | `base/daemonset-launcher.yaml`（GitOps，镜像 `crypto-enclave`） |
-| 工具镜像 | nitro-cli + vsock-proxy | `tools/Dockerfile` → ECR `crypto-enclave-tools` |
+| 工具镜像 | nitro-cli + vsock-proxy | `tools/Dockerfile` → ECR `<env>/infini-service-crypto:runtime-<tag>` |
 
 allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机上真实扣掉，容器无权替 kubelet 做这个资源裁决。
 
@@ -79,8 +79,8 @@ allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机�
 
 | 仓库 | 内容 | 构建方 |
 |---|---|---|
-| `<env>/infini-crypto-enclave` | launcher 二进制 + `/app/crypto.eif` | `infini-enclave-launcher` 流水线（EIF 用 buildah `--timestamp 0` 可复现构建，PCR0 固定） |
-| `crypto-enclave-tools` | nitro-cli + vsock-proxy | `tools/Jenkinsfile` |
+| `<env>/infini-service-crypto:launcher-<tag>` | launcher 二进制 + `/app/crypto.eif` | `infini-enclave-launcher` 流水线（EIF 用 buildah `--timestamp 0` 可复现构建，PCR0 固定） |
+| `<env>/infini-service-crypto:runtime-<tag>` | nitro-cli + vsock-proxy | `tools/Jenkinsfile` |
 
 EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路径一致），不再通过 hostPath 分发。
 
@@ -137,7 +137,7 @@ device plugin 用另一个标签，只管它自己在哪些节点启动：
 1. 节点组 ACTIVE，并打标签：
    `role=crypto-enclave`、`infini.io/crypto=enclave:NoSchedule`（taint）、`aws-nitro-enclaves-k8s-dp=enabled`；
 2. SSM 执行 `deploy/allocator-ssm.sh`；
-3. 构建并推送 `crypto-enclave`（含 EIF）与 `crypto-enclave-tools` 镜像；
+3. 分别发布 builder、runtime、EIF 和 Launcher；
 4. 创建 `crypto-nacos`、`crypto-bootstrap-identity` Secret，写入 Nacos `SVC` 分组的 `crypto-config`；
 5. ArgoCD 同步 `overlays/<env>`（含 device plugin）；
 6. 验证：节点 allocatable 出现 `aws.ec2.nitro/nitro_enclaves: 4`、launcher Pod 就绪、
