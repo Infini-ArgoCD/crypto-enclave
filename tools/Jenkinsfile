@@ -1,3 +1,5 @@
+@Library('devops-jenkins-shared-library') _
+
 pipeline {
     agent { node { label 'go' } }
     options {
@@ -27,6 +29,7 @@ pipeline {
             steps {
                 deleteDir()
                 checkout(scm: [$class: 'GitSCM', branches: [[name: '*/main']],
+                    extensions: [[$class: 'LocalBranch', localBranch: 'main']],
                     userRemoteConfigs: [[url: 'https://github.com/Infini-ArgoCD/crypto-enclave.git', credentialsId: 'infini-argo']]], poll: false)
             }
         }
@@ -56,6 +59,51 @@ podman build --target "$TARGET" --platform linux/amd64 -f tools/Dockerfile -t "$
 podman push "$image"
 echo "pushed $image"
 '''
+                }
+            }
+        }
+        stage('Update ArgoCD') {
+            when { expression { params.TARGET == 'runtime' } }
+            steps {
+                container('go') {
+                    withGitAskpass('infini-argo') {
+                        sh '''#!/bin/sh
+set -eu
+[ "$TARGET" = runtime ] || exit 0
+case "$ENV" in test|prod) ;; *) exit 1 ;; esac
+git pull --ff-only origin main
+file="overlays/$ENV/kustomization.yaml"
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+
+# 两个组件使用同一仓库，只按逻辑名称更新代理版本。
+awk -v repo="$ECR_REGISTRY/$ENV/infini-service-crypto" -v tag="runtime-$TAG" '
+    $1 == "-" { active = ($2 == "name:" && $3 == "crypto-runtime"); if (active) images++ }
+    active && $1 == "newName:" { names++; if ($2 != repo) invalid++ }
+    active && $1 == "newTag:" {
+        tags++
+        sub(/runtime-[A-Za-z0-9_.-]+/, tag)
+        if ($2 != tag) invalid++
+    }
+    { print }
+    END {
+        if (invalid || images != 1 || names != 1 || tags != 1) {
+            print "Expected one crypto-runtime tag for " repo > "/dev/stderr"
+            exit 1
+        }
+    }
+' "$file" > "$tmp"
+cat "$tmp" > "$file"
+git diff --check -- "$file"
+if git diff --quiet -- "$file"; then
+    echo "$ENV already uses runtime-$TAG"
+    exit 0
+fi
+git -c user.name=dev@infini.money -c user.email=dev@infini.money commit -m "crypto-runtime $ENV update runtime-$TAG (build $BUILD_NUMBER)" -- "$file"
+git pull --rebase origin main
+git push origin HEAD:main
+'''
+                    }
                 }
             }
         }
