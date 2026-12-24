@@ -1,0 +1,17 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: enclave-launcher
+  namespace: crypto-enclave
+spec:
+  template:
+    spec:
+      containers:
+        - name: launcher
+          resources:
+            requests:
+              hugepages-2Mi: null
+              hugepages-1Gi: 1Gi
+            limits:
+              hugepages-2Mi: null
+              hugepages-1Gi: 1Gi
