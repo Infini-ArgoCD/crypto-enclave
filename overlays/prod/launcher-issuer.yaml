@@ -9,5 +9,9 @@ spec:
       containers:
         - name: launcher
           env:
+            - name: APP_ENV
+              value: prod
+            - name: APP_NACOS_SERVER
+              value: nacos.devops.svc.cluster.local:8848
             - name: CERT_ISSUER
               value: infini-prod-ca

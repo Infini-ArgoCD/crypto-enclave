@@ -258,11 +258,16 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
-          # KUBERNETES_SERVICE_HOST 和 KUBERNETES_SERVICE_PORT 由 kubelet 注入。
-          envFrom:
-            # launcher 读取 APP_NACOS_SERVER / APP_ENV / APP_NACOS_USER / APP_NACOS_PWD
-            - secretRef:
-                name: crypto-nacos
+            - name: APP_NACOS_USER
+              valueFrom:
+                secretKeyRef:
+                  name: crypto-nacos
+                  key: APP_NACOS_USER
+            - name: APP_NACOS_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: crypto-nacos
+                  key: APP_NACOS_PWD
           resources:
             # aws.ec2.nitro/nitro_enclaves 由 Nitro Enclaves device plugin 提供。
             # hugepages-2Mi 必须显式声明：否则容器 cgroup 的 hugetlb 配额为 0，
@@ -271,12 +276,12 @@ spec:
             # 前置条件：kubelet 必须在 allocator 配置 hugepage 之后启动，
             # 否则节点上报 hugepages-2Mi 为 0，Pod 会一直 Pending。
             requests:
-              cpu: 50m
-              memory: 128Mi
+              cpu: 100m
+              memory: 256Mi
               hugepages-2Mi: 1Gi
               aws.ec2.nitro/nitro_enclaves: "1"
             limits:
-              cpu: 300m
+              cpu: "1"
               memory: 2Gi
               hugepages-2Mi: 1Gi
               aws.ec2.nitro/nitro_enclaves: "1"
