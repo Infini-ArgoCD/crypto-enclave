@@ -15,4 +15,4 @@ images:
     newTag: launcher-v0.1.0-13
   - name: crypto-runtime
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/test/infini-service-crypto
-    newTag: runtime-v0.1.1
+    newTag: runtime-v0.1.2
