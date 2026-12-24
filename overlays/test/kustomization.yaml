@@ -8,6 +8,9 @@ resources:
 
 patches:
   - path: environment.yaml
+  - path: launcher-issuer.yaml
+  - path: namespace.yaml
+  - path: service-account.yaml
 
 images:
   - name: crypto-launcher
