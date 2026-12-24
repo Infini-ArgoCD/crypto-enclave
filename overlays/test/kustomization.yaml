@@ -12,7 +12,7 @@ patches:
 images:
   - name: crypto-launcher
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/test/infini-service-crypto
-    newTag: launcher-v0.1.0-13
+    newTag: launcher-v0.1.0-14
   - name: crypto-runtime
     newName: 400534945462.dkr.ecr.ap-east-1.amazonaws.com/test/infini-service-crypto
     newTag: runtime-v0.1.2
