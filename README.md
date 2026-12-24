@@ -71,7 +71,7 @@ KMS 对启动身份解封校验镜像和父机角色度量。cert-manager 自动
 | enclave 设备调度 | `aws.ec2.nitro/nitro_enclaves` 扩展资源 | `base/resources.yaml`（GitOps，AWS 官方公开镜像） |
 | 节点出口 | vsock-proxy 8000/8001/8002 | `base/resources.yaml`（GitOps） |
 | Enclave 生命周期 | `nitro-cli run-enclave` 监督、vsock bootstrap、Nacos 注册 | `base/resources.yaml`（GitOps，镜像 `crypto-enclave`） |
-| 工具镜像 | nitro-cli + vsock-proxy | `tools/Dockerfile` → ECR `<env>/infini-service-crypto:runtime-<tag>` |
+| 工具镜像 | Amazon Linux Minimal + vsock-proxy + procps-ng | `tools/Dockerfile` → ECR `<env>/infini-service-crypto:runtime-<tag>` |
 
 allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机上真实扣掉，容器无权替 kubelet 做这个资源裁决。
 
@@ -80,7 +80,7 @@ allocator 之所以留在节点层：它要把 vCPU 和大页内存从宿主机�
 | 仓库 | 内容 | 构建方 |
 |---|---|---|
 | `<env>/infini-service-crypto:launcher-<tag>` | launcher 二进制 + `/app/crypto.eif` | `infini-enclave-launcher` 流水线（EIF 用 buildah `--timestamp 0` 可复现构建，PCR0 固定） |
-| `<env>/infini-service-crypto:runtime-<tag>` | nitro-cli + vsock-proxy | `tools/Jenkinsfile` |
+| `<env>/infini-service-crypto:runtime-<tag>` | Amazon Linux Minimal + vsock-proxy + procps-ng | `tools/Jenkinsfile` |
 
 EIF 烘在 launcher 镜像里（`/app/crypto.eif`，与二进制内硬编码路径一致），不再通过 hostPath 分发。
 

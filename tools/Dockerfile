@@ -17,6 +17,9 @@ RUN dnf install -y aws-nitro-enclaves-cli-devel && dnf clean all && \
     cd /usr/share/nitro_enclaves/blobs && \
     test -s cmdline && test -s bzImage && test -x init && test -x linuxkit
 
-# 默认构建目标保持为节点侧的 vsock-proxy 镜像。
-FROM nitro AS runtime
-RUN dnf install -y procps-ng iproute && dnf clean all && command -v vsock-proxy
+# 节点只需要代理、动态库和探针使用的 pgrep，避免引入 Nitro CLI 的 Docker 依赖。
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal AS runtime
+COPY --from=nitro /usr/bin/vsock-proxy /usr/bin/vsock-proxy
+RUN dnf install -y --setopt=install_weak_deps=0 procps-ng libgcc && dnf clean all && \
+    vsock-proxy --help >/dev/null && pgrep --version
+ENTRYPOINT ["/bin/sh"]

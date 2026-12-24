@@ -145,7 +145,15 @@ spec:
           image: crypto-runtime
           imagePullPolicy: IfNotPresent
           securityContext:
-            privileged: true
+            privileged: false
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            # 部分 containerd 默认策略阻止 AF_VSOCK，保留代理所需的套接字访问。
             seccompProfile:
               type: Unconfined
           command: ["/bin/sh", "-c"]

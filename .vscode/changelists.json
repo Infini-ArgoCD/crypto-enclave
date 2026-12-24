@@ -3,10 +3,10 @@
     {
       "name": "Default",
       "files": [
-        "overlays/prod/kustomization.yaml",
-        "overlays/test/kustomization.yaml",
+        ".vscode/changelists.json",
         "README.md",
-        "tools/Jenkinsfile"
+        "base/resources.yaml",
+        "tools/Dockerfile"
       ]
     }
   ],
